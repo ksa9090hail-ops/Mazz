@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>شعيب حائل 3D - النسخة المحسنة</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0c1220;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #fff;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* HUD */
+    .hud-top {
+      position: fixed; top: 10px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 8px;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      pointer-events: auto;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.22); border: 1px solid #f59e0b;
+      color: #fde68a; font-size: 11px; margin-top: 4px;
+    }
+    .radar-wrap {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      z-index: 10; pointer-events: none;
+    }
+    #radar {
+      width: 96px; height: 96px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(16, 185, 129, 0.18), rgba(6, 78, 59, 0.85));
+      border: 2px solid #34d399;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+    }
+    .radar-label {
+      background: rgba(15, 23, 42, 0.8); padding: 2px 10px;
+      border-radius: 999px; font-size: 11px; border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .side-buttons {
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .btn {
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff; border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 10px; padding: 7px 12px; font-size: 12px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    .btn:active { transform: scale(0.95); background: rgba(51, 65, 85, 0.9); }
+    .btn.white-btn { border-color: #f8fafc; color: #f8fafc; }
+
+    /* Controls Bottom */
+    .controls-left {
+      position: fixed; bottom: 18px; left: 16px;
+      display: flex; gap: 12px; z-index: 10;
+    }
+    .controls-right {
+      position: fixed; bottom: 18px; right: 16px;
+      display: flex; gap: 12px; align-items: flex-end; z-index: 10;
+    }
+    .drive-btn {
+      width: 68px; height: 68px; border-radius: 16px;
+      background: rgba(15, 23, 42, 0.76);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      color: #fff; font-size: 18px; font-weight: bold;
+      display: flex; align-items: center; justify-content: center;
+      touch-action: none;
+    }
+    .drive-btn.gas { height: 84px; border-color: #22c55e; background: rgba(20, 83, 45, 0.78); font-size: 14px; }
+    .drive-btn.brake { height: 68px; border-color: #ef4444; background: rgba(127, 29, 29, 0.78); font-size: 12px; text-align: center; }
+    .drive-btn:active, .drive-btn.active { filter: brightness(1.3); transform: scale(0.94); }
+
+    #crosshair {
+      position: fixed; top: 50%; left: 50%;
+      width: 24px; height: 24px; transform: translate(-50%, -50%);
+      border: 2px solid rgba(239, 68, 68, 0.85); border-radius: 50%;
+      pointer-events: none; z-index: 5;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(239, 68, 68, 0.85);
+    }
+    #crosshair::before { top: 50%; left: -4px; right: -4px; height: 2px; transform: translateY(-50%); }
+    #crosshair::after  { left: 50%; top: -4px; bottom: -4px; width: 2px; transform: translateX(-50%); }
+
+    #status-msg {
+      position: fixed; bottom: 112px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85); padding: 6px 14px;
+      border-radius: 999px; font-size: 12px; z-index: 10;
+      border: 1px solid rgba(255,255,255,0.2); pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="crosshair"></div>
+
+  <div class="hud-top">
+    <div class="panel">
+      <div>الصيد: <strong id="score">0</strong> | السرعة: <strong id="speed">0</strong> كم/س</div>
+      <div class="badge" id="model-status">جاري تحميل الموتر...</div>
+    </div>
+    <div class="side-buttons">
+      <button class="btn white-btn" id="btn-color">لون الموتر: أبيض</button>
+      <button class="btn" id="btn-time">الوقت: ليل / نهار</button>
+      <button class="btn" id="btn-fire">إطلاق</button>
+    </div>
+  </div>
+
+  <div class="radar-wrap">
+    <canvas id="radar" width="96" height="96"></canvas>
+    <div class="radar-label">شعيب حائل</div>
+  </div>
+
+  <div id="status-msg">جاهز للانطلاق</div>
+
+  <div class="controls-left">
+    <button class="drive-btn" id="btn-right">▶</button>
+    <button class="drive-btn" id="btn-left">◀</button>
+  </div>
+  <div class="controls-right">
+    <button class="drive-btn brake" id="btn-brake">فرامل /<br>ريوس</button>
+    <button class="drive-btn gas" id="btn-gas">بنزين</button>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // 1. المشهد والإعدادات (إصلاح البكسلة والانعكاس)
+    const scene = new THREE.Scene();
+    let isDay = false;
+    scene.background = new THREE.Color(0x0b132b);
+    scene.fog = new THREE.FogExp2(0x0b132b, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 450);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    function fixTexture(texture, repeatX = 1, repeatY = 1, isExternalGLB = false) {
+      if (!texture) return;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeatX, repeatY);
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.flipY = !isExternalGLB;
+      texture.needsUpdate = true;
+    }
+
+    // 2. الإضاءة
+    const ambientLight = new THREE.HemisphereLight(0xdbeafe, 0x7c5a3c, 0.85);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.3);
+    sunLight.position.set(40, 80, 30);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(1024, 1024);
+    scene.add(sunLight);
+
+    // 3. دالة ارتفاع الأرض (التضاريس)
+    function getTerrainHeight(x, z) {
+      return Math.sin(x * 0.035) * Math.cos(z * 0.035) * 1.1 +
+             Math.sin(x * 0.012 + z * 0.015) * 0.8;
+    }
+
+    // إنشاء خامة رملية عالية الوضوح بدون بكسلة
+    function createSandTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#c2a67d';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 18000; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const v = Math.random() > 0.5 ? 22 : -22;
+        ctx.fillStyle = v > 0 ? 'rgba(255,245,220,0.16)' : 'rgba(90,65,40,0.14)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      fixTexture(tex, 32, 32, false);
+      return tex;
+    }
+
+    const groundGeo = new THREE.PlaneGeometry(360, 360, 96, 96);
+    groundGeo.rotateX(-Math.PI / 2);
+    const posAttr = groundGeo.attributes.position;
+    for (let i = 0; i < posAttr.count; i++) {
+      const x = posAttr.getX(i);
+      const z = posAttr.getZ(i);
+      posAttr.setY(i, getTerrainHeight(x, z));
+    }
+    groundGeo.computeVertexNormals();
+    const groundMat = new THREE.MeshStandardMaterial({
+      map: createSandTexture(),
+      roughness: 0.95,
+      metalness: 0.0
+    });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // صخور وشجيرات بسيطة
+    const bushGeo = new THREE.DodecahedronGeometry(1.4, 1);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x3f5a36, roughness: 0.9 });
+    for (let i = 0; i < 45; i++) {
+      const x = (Math.random() - 0.5) * 240;
+      const z = (Math.random() - 0.5) * 240;
+      if (Math.hypot(x, z) < 12) continue;
+      const m = new THREE.Mesh(bushGeo, bushMat);
+      m.position.set(x, getTerrainHeight(x, z) + 0.5, z);
+      m.scale.set(0.8 + Math.random() * 1.4, 0.5 + Math.random() * 0.7, 0.8 + Math.random() * 1.4);
+      scene.add(m);
+    }
+
+    // نجوم الليل
+    const starsGeo = new THREE.BufferGeometry();
+    const starCoords = [];
+    for (let i = 0; i < 600; i++) {
+      starCoords.push((Math.random() - 0.5) * 350, 40 + Math.random() * 100, (Math.random() - 0.5) * 350);
+    }
+    starsGeo.setAttribute('position', new THREE.Float32BufferAttribute(starCoords, 3));
+    const stars = new THREE.Points(starsGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.7 }));
+    scene.add(stars);
+
+    // 4. السيارة والفيزياء والتعليق
+    const carRoot = new THREE.Group();
+    scene.add(carRoot);
+
+    const carModelHolder = new THREE.Group();
+    carRoot.add(carModelHolder);
+
+    // أنوار أمامية
+    const headLight = new THREE.SpotLight(0xfff3c4, 120, 65, Math.PI / 5, 0.5, 1.5);
+    headLight.position.set(0, 1.4, 2.2);
+    headLight.target.position.set(0, 0.2, 22);
+    carRoot.add(headLight, headLight.target);
+
+    let carMaterials = [];
+    let isWhite = true;
+
+    function applyCarColor(white) {
+      isWhite = white;
+      const targetColor = new THREE.Color(white ? 0xf5f5f4 : 0x991b1b);
+      carMaterials.forEach(mat => {
+        if (mat.color) mat.color.copy(targetColor);
+      });
+      document.getElementById('btn-color').textContent = white ? 'لون الموتر: أبيض' : 'لون الموتر: أحمر';
+    }
+
+    // مجسم احتياطي إذا لم يتوفر ملف GLB
+    function buildFallbackCar() {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.35, metalness: 0.25 });
+      carMaterials.push(bodyMat);
+
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.85, 4.1), bodyMat);
+      lower.position.y = 0.85;
+      lower.castShadow = true;
+      g.add(lower);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.8, 2.2), bodyMat);
+      cabin.position.set(0, 1.62, -0.35);
+      cabin.castShadow = true;
+      g.add(cabin);
+
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.8 });
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 2.26), glassMat);
+      windshield.position.set(0, 1.6, -0.35);
+      g.add(windshield);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 18);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+      [[-0.98, 0.45, 1.3], [0.98, 0.45, 1.3], [-0.98, 0.45, -1.3], [0.98, 0.45, -1.3]].forEach(p => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.position.set(p[0], p[1], p[2]);
+        w.castShadow = true;
+        g.add(w);
+      });
+      return g;
+    }
+
+    const modelStatusEl = document.getElementById('model-status');
+    const loader = new GLTFLoader();
+    loader.load(
+      'toyota_land_cruiser.glb',
+      (gltf) => {
+        const model = gltf.scene;
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const scale = 4.2 / Math.max(size.x, size.z, 0.001);
+        model.scale.setScalar(scale);
+
+        // تثبيت الكفرات على مستوى Y = 0
+        const newBox = new THREE.Box3().setFromObject(model);
+        model.position.y -= newBox.min.y;
+
+        model.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+            const mat = obj.material;
+            if (mat && mat.map) fixTexture(mat.map, 1, 1, true);
+            if (mat && mat.name && /body|paint|car|red/i.test(mat.name)) {
+              carMaterials.push(mat);
+            }
+          }
+        });
+        if (carMaterials.length === 0) {
+          model.traverse(o => { if (o.isMesh && o.material) carMaterials.push(o.material); });
+        }
+        carModelHolder.clear();
+        carModelHolder.add(model);
+        applyCarColor(true);
+        modelStatusEl.textContent = 'تم تحميل اللاند كروزر ✓';
+        document.getElementById('status-msg').textContent = 'الموتر جاهز ومثبت على الأرض';
+      },
+      undefined,
+      () => {
+        carModelHolder.clear();
+        carModelHolder.add(buildFallbackCar());
+        modelStatusEl.textContent = 'وضع اللاند كروزر الافتراضي';
+        document.getElementById('status-msg').textContent = 'شغال بالمجسم الاحتياطي (اضغط بنزين للتحرك)';
+      }
+    );
+
+    // متغيرات الحركة والتعليق
+    const input = { gas: false, brake: false, left: false, right: false };
+    let speed = 0;
+    let heading = 0;
+    let pitch = 0, roll = 0;
+
+    function updateCarPhysics(dt) {
+      const accel = 22;
+      const maxSpeed = 28;
+      if (input.gas) speed += accel * dt;
+      else if (input.brake) speed -= accel * dt;
+      else speed *= Math.pow(0.25, dt);
+
+      speed = THREE.MathUtils.clamp(speed, -12, maxSpeed);
+
+      if (Math.abs(speed) > 0.25) {
+        const dir = speed >= 0 ? 1 : -1;
+        if (input.left) heading += 1.9 * dt * dir;
+        if (input.right) heading -= 1.9 * dt * dir;
+      }
+
+      const vx = Math.sin(heading) * speed;
+      const vz = Math.cos(heading) * speed;
+      carRoot.position.x = THREE.MathUtils.clamp(carRoot.position.x + vx * dt, -155, 155);
+      carRoot.position.z = THREE.MathUtils.clamp(carRoot.position.z + vz * dt, -155, 155);
+
+      const pos = carRoot.position;
+      const fX = Math.sin(heading), fZ = Math.cos(heading);
+      const rX = Math.cos(heading), rZ = -Math.sin(heading);
+
+      const hFront  = getTerrainHeight(pos.x + fX * 1.8, pos.z + fZ * 1.8);
+      const hBack   = getTerrainHeight(pos.x - fX * 1.8, pos.z - fZ * 1.8);
+      const hRight  = getTerrainHeight(pos.x + rX * 1.0, pos.z + rZ * 1.0);
+      const hLeft   = getTerrainHeight(pos.x - rX * 1.0, pos.z - rZ * 1.0);
+      const hCenter = getTerrainHeight(pos.x, pos.z);
+
+      // تثبيت على الأرض بدون طيران
+      carRoot.position.y = THREE.MathUtils.lerp(carRoot.position.y, hCenter, Math.min(1, dt * 12));
+
+      const targetPitch = Math.atan2(hBack - hFront, 3.6);
+      const targetRoll  = Math.atan2(hLeft - hRight, 2.0);
+      const bounce = Math.abs(speed) > 1 ? Math.sin(performance.now() * 0.016) * 0.012 : 0;
+
+      pitch = THREE.MathUtils.lerp(pitch, targetPitch + bounce, dt * 8);
+      roll  = THREE.MathUtils.lerp(roll, targetRoll, dt * 8);
+
+      carRoot.rotation.order = 'YXZ';
+      carRoot.rotation.y = heading;
+      carRoot.rotation.x = pitch;
+      carRoot.rotation.z = roll;
+
+      document.getElementById('speed').textContent = Math.round(Math.abs(speed) * 3.6);
+    }
+
+    // 5. سرب الطيور المتحرك (Boids) مع رفرفة أجنحة
+    const birds = [];
+    const flockCenter = new THREE.Vector3(0, 16, 0);
+
+    function createBird() {
+      const bird = new THREE.Group();
+      const bodyGeo = new THREE.ConeGeometry(0.18, 0.75, 6);
+      bodyGeo.rotateX(Math.PI / 2);
+      const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.9 }));
+      bird.add(body);
+
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0x6b5344, roughness: 0.85 });
+      const lGeo = new THREE.BoxGeometry(0.8, 0.05, 0.3);
+      lGeo.translate(-0.4, 0, 0);
+      const leftWing = new THREE.Mesh(lGeo, wingMat);
+
+      const rGeo = new THREE.BoxGeometry(0.8, 0.05, 0.3);
+      rGeo.translate(0.4, 0, 0);
+      const rightWing = new THREE.Mesh(rGeo, wingMat);
+
+      bird.add(leftWing, rightWing);
+      bird.userData = {
+        leftWing, rightWing,
+        velocity: new THREE.Vector3((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 5),
+        flapPhase: Math.random() * Math.PI * 2,
+        flapSpeed: 10 + Math.random() * 5
+      };
+      return bird;
+    }
+
+    for (let i = 0; i < 18; i++) {
+      const b = createBird();
+      b.position.set((Math.random() - 0.5) * 26, 13 + Math.random() * 7, (Math.random() - 0.5) * 26 + 20);
+      scene.add(b);
+      birds.push(b);
+    }
+
+    function updateBirds(dt) {
+      const t = performance.now() * 0.00035;
+      flockCenter.set(
+        carRoot.position.x + Math.cos(t) * 28,
+        14 + Math.sin(t * 2.2) * 3,
+        carRoot.position.z + Math.sin(t) * 28
+      );
+
+      for (let i = 0; i < birds.length; i++) {
+        const b = birds[i];
+        const v = b.userData.velocity;
+
+        const toCenter = new THREE.Vector3().subVectors(flockCenter, b.position).multiplyScalar(0.38);
+        const separation = new THREE.Vector3();
+        for (let j = 0; j < birds.length; j++) {
+          if (i === j) continue;
+          const diff = new THREE.Vector3().subVectors(b.position, birds[j].position);
+          const d = diff.length();
+          if (d > 0 && d < 2.5) {
+            separation.add(diff.normalize().multiplyScalar((2.5 - d) * 4.5));
+          }
+        }
+        v.addScaledVector(toCenter, dt);
+        v.addScaledVector(separation, dt);
+        v.clampLength(5, 10);
+        b.position.addScaledVector(v, dt);
+
+        b.lookAt(b.position.clone().add(v));
+        b.userData.flapPhase += dt * b.userData.flapSpeed;
+        const flap = Math.sin(b.userData.flapPhase) * 0.7;
+        b.userData.leftWing.rotation.z = flap;
+        b.userData.rightWing.rotation.z = -flap;
+      }
+    }
+
+    // 6. الرادار
+    const radarCtx = document.getElementById('radar').getContext('2d');
+    function drawRadar() {
+      radarCtx.clearRect(0, 0, 96, 96);
+      radarCtx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+      radarCtx.beginPath(); radarCtx.arc(48, 48, 24, 0, Math.PI * 2); radarCtx.stroke();
+      radarCtx.fillStyle = '#38bdf8';
+      radarCtx.beginPath(); radarCtx.arc(48, 48, 3, 0, Math.PI * 2); radarCtx.fill();
+
+      radarCtx.fillStyle = '#facc15';
+      for (const b of birds) {
+        const dx = b.position.x - carRoot.position.x;
+        const dz = b.position.z - carRoot.position.z;
+        const rx = 48 + THREE.MathUtils.clamp(dx * 0.75, -42, 42);
+        const ry = 48 + THREE.MathUtils.clamp(dz * 0.75, -42, 42);
+        radarCtx.beginPath(); radarCtx.arc(rx, ry, 2.2, 0, Math.PI * 2); radarCtx.fill();
+      }
+    }
+
+    // 7. ربط الأزرار ولوحة المفاتيح
+    function bindHold(id, key) {
+      const el = document.getElementById(id);
+      const down = (e) => { e.preventDefault(); input[key] = true; el.classList.add('active'); };
+      const up = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('active'); };
+      el.addEventListener('pointerdown', down);
+      el.addEventListener('pointerup', up);
+      el.addEventListener('pointerleave', up);
+      el.addEventListener('pointercancel', up);
+    }
+    bindHold('btn-gas', 'gas');
+    bindHold('btn-brake', 'brake');
+    bindHold('btn-left', 'left');
+    bindHold('btn-right', 'right');
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') input.gas = true;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') input.gas = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') input.brake = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+    });
+
+    document.getElementById('btn-color').addEventListener('click', () => applyCarColor(!isWhite));
+    document.getElementById('btn-time').addEventListener('click', () => {
+      isDay = !isDay;
+      const bg = isDay ? 0x8ecae6 : 0x0b132b;
+      scene.background.setHex(bg);
+      scene.fog.color.setHex(bg);
+      sunLight.intensity = isDay ? 2.2 : 0.7;
+      ambientLight.intensity = isDay ? 1.2 : 0.7;
+      stars.visible = !isDay;
+      headLight.intensity = isDay ? 0 : 120;
+    });
+
+    let score = 0;
+    document.getElementById('btn-fire').addEventListener('click', () => {
+      score += 10;
+      document.getElementById('score').textContent = score;
+      document.getElementById('status-msg').textContent = 'تم الإطلاق!';
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 8. حلقة التشغيل
+    let lastTime = performance.now();
+    const camOffset = new THREE.Vector3(0, 4.2, -9.5);
+    const desiredCamPos = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      updateCarPhysics(dt);
+      updateBirds(dt);
+      drawRadar();
+
+      desiredCamPos.copy(camOffset).applyAxisAngle(new THREE.Vector3(0, 1, 0), heading).add(carRoot.position);
+      desiredCamPos.y = Math.max(desiredCamPos.y, getTerrainHeight(desiredCamPos.x, desiredCamPos.z) + 1.8);
+      camera.position.lerp(desiredCamPos, Math.min(1, dt * 6));
+      camera.lookAt(carRoot.position.x, carRoot.position.y + 1.4, carRoot.position.z);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
